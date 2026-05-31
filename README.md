@@ -1,49 +1,107 @@
 # miniplace-web
 
-> React Web for **MiniPlace POS** — single bundle, multi-host (WKWebView + browser kiosk).
-> 사용처: [`miniplace-pos`](https://github.com/jincode93/miniplace-pos) (iOS app).
+React Web UI for **MiniPlace POS**.
 
-🚧 개발 중 (D7부터 본격 구현). 본 레포는 **Bridge 호스트**로서의 Web — vibe coding으로 진행.
+이 저장소는 iOS `WKWebView` 안에서 실행되는 POS Web 화면이다. 브라우저 단독 개발도 가능해야 하므로, Native Bridge가 없을 때는 mock bridge가 자동으로 활성화된다.
 
-## 스택
+## Role
 
-- React 18 + TypeScript (strict)
-- Vite 5
-- React Router v6 (hash mode — WKWebView SPA)
-- TanStack Query v5 + Zustand
-- Tailwind CSS v3
-- Recharts / jsPDF / dayjs
+MiniPlace는 3개 저장소로 나뉜다.
 
-상세 명세:
-- Bridge 스키마: [docs/bridge-schema.md](https://github.com/jincode93/miniplace-pos/blob/main/docs/bridge-schema.md)
-- 아키텍처: [docs/architecture.md](https://github.com/jincode93/miniplace-pos/blob/main/docs/architecture.md) §3
+| Repository | Role |
+| --- | --- |
+| `MiniPlace` | iOS app, WKWebView host, Native bridge |
+| `miniplace-sdk-go` | Go SDK, gomobile binding, xcframework |
+| `miniplace-web` | React Web POS UI, TypeScript bridge, browser mock bridge |
 
-## 개발
+이 저장소의 핵심 책임은 다음 두 가지다.
+
+- Web UI에서 Native Bridge action을 호출한다.
+- Native가 emit한 bridge event를 받아 Web 상태를 갱신한다.
+
+## Stack
+
+- React 19
+- TypeScript strict
+- Vite 6
+- React Router 7
+- TanStack Query 5
+- Zustand
+- Tailwind CSS 3
+- jsPDF
+
+## Bridge Flow
+
+```text
+React UI
+→ src/bridge/namespaces/*
+→ src/bridge/core/transport.ts
+→ window.__miniplaceBridge.__send(...)
+→ iOS BridgeRouter
+→ iOS ActionHandler
+→ response
+→ window.__miniplaceBridge.__receive(...)
+→ Promise resolve
+```
+
+Browser-only mode:
+
+```text
+React UI
+→ transport.ts
+→ src/bridge/core/mock.ts
+→ mock response/event
+→ React UI
+```
+
+## Implemented Bridge Namespaces
+
+- `sdk.version`
+- `sdk.calculateReceipt`
+- `sdk.applyDiscount`
+- `sdk.aggregateSales`
+- `device.info`
+- `device.haptic`
+- `navigation.openTab`
+- `navigation.openExternal`
+- `navigation.close`
+- `log.write`
+
+## Event Flow
+
+The current event scope is intentionally small.
+
+- `order.created`
+
+In browser mode, `src/bridge/core/mock.ts` emits a mock `order.created` event every 5 seconds. `OrdersPage` listens through `useBridgeEvent("order.created")` and inserts the order into the React Query cache.
+
+## Development
 
 ```bash
 npm install
-npm run dev      # localhost:5173 (mock Bridge 자동 활성)
+npm run dev
 ```
 
-## 빌드
+Default URL:
+
+```text
+http://localhost:5173
+```
+
+The iOS app loads this URL in DEBUG through `WebViewBootstrap`.
+
+## Verification
 
 ```bash
-npm run build    # dist/ 생성
+npm run lint
+npm run build
 ```
 
-## 배포
+## Notes
 
-- main push → GitHub Actions deploy.yml → GitHub Pages
-- Release artifact (dist.zip) 동시 첨부
-
-iOS 앱에서 가져가는 방법:
-```bash
-# in miniplace-pos
-./scripts/sync-web.sh --from=local     # 옆 디렉터리 dist/
-./scripts/sync-web.sh --from=release   # 최신 GitHub Release dist.zip
-```
-
-또는 Remote 모드: `https://jincode93.github.io/miniplace-web/`를 WebView가 직접 로드.
+- `dist/`, `node_modules/`, and TypeScript build info are ignored.
+- Browser mock bridge is for local development and demo only.
+- Production Native behavior is owned by the iOS bridge in the `MiniPlace` repository.
 
 ## License
 
