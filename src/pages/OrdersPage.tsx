@@ -1,9 +1,8 @@
 import { useOrdersQuery } from "@/api/queries/useOrdersQuery";
 import { formatKRW } from "@/lib/format";
-import { useBridgeEvent } from "@/hooks/useBridgeEvent";
 import type { Order } from "@/types/domain";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -34,7 +33,7 @@ export function OrdersPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  useBridgeEvent("order.created", (payload) => {
+  const handleCreatedOrder = useCallback((payload: unknown) => {
     if (!isOrder(payload)) return;
 
     setHighlightedOrderId(payload.id);
@@ -44,7 +43,17 @@ export function OrdersPage() {
     queryClient.setQueryData<OrdersResponse>(["orders", "NEW"], (old) =>
       insertOrder(old, payload)
     );
-  });
+  }, [queryClient]);
+
+  useEffect(() => {
+    const events = new EventSource("/api/orders/stream");
+
+    events.addEventListener("order.created", (event) => {
+      handleCreatedOrder(JSON.parse(event.data));
+    });
+
+    return () => events.close();
+  }, [handleCreatedOrder]);
 
   useEffect(() => {
     if (!highlightedOrderId) return;

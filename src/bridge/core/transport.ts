@@ -14,7 +14,6 @@ export interface BridgeResponse<T = unknown> {
 interface MiniPlaceBridge {
   __send?: (msgString: string) => void;
   __receive?: (response: BridgeResponse) => void;
-  __event?: (event: string, payload: unknown) => void;
 }
 
 interface BridgeWindow extends Window {
