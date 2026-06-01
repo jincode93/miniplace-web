@@ -1,8 +1,6 @@
 import { useOrdersQuery } from "@/api/queries/useOrdersQuery";
 import { formatKRW } from "@/lib/format";
-import type { Order } from "@/types/domain";
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -28,38 +26,8 @@ const METHOD_LABELS: Record<string, string> = {
 
 export function OrdersPage() {
   const [filter, setFilter] = useState<string | undefined>(undefined);
-  const [highlightedOrderId, setHighlightedOrderId] = useState<string | null>(null);
   const { data, isLoading } = useOrdersQuery(filter);
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
-
-  const handleCreatedOrder = useCallback((payload: unknown) => {
-    if (!isOrder(payload)) return;
-
-    setHighlightedOrderId(payload.id);
-    queryClient.setQueryData<OrdersResponse>(["orders", "ALL"], (old) =>
-      insertOrder(old, payload)
-    );
-    queryClient.setQueryData<OrdersResponse>(["orders", "NEW"], (old) =>
-      insertOrder(old, payload)
-    );
-  }, [queryClient]);
-
-  useEffect(() => {
-    const events = new EventSource("/api/orders/stream");
-
-    events.addEventListener("order.created", (event) => {
-      handleCreatedOrder(JSON.parse(event.data));
-    });
-
-    return () => events.close();
-  }, [handleCreatedOrder]);
-
-  useEffect(() => {
-    if (!highlightedOrderId) return;
-    const timer = window.setTimeout(() => setHighlightedOrderId(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [highlightedOrderId]);
 
   const orders = data?.orders ?? [];
   const statusCounts: Record<string, number> = {};
@@ -119,11 +87,7 @@ export function OrdersPage() {
                 key={o.id}
                 onClick={() => navigate(`/orders/${o.id}`)}
                 className={`cursor-pointer border-b hover:bg-blue-50 ${
-                  o.id === highlightedOrderId
-                    ? "bg-yellow-100"
-                    : o.status === "NEW"
-                      ? "bg-yellow-50"
-                      : ""
+                  o.status === "NEW" ? "bg-yellow-50" : ""
                 }`}
               >
                 <td className="px-4 py-3 font-medium">
@@ -149,43 +113,5 @@ export function OrdersPage() {
         </table>
       </div>
     </div>
-  );
-}
-
-interface OrdersResponse {
-  orders: Order[];
-  total: number;
-  offset: number;
-  limit: number;
-}
-
-function insertOrder(old: OrdersResponse | undefined, order: Order): OrdersResponse {
-  if (!old) {
-    return {
-      orders: [order],
-      total: 1,
-      offset: 0,
-      limit: 100,
-    };
-  }
-
-  const withoutDuplicate = old.orders.filter((item) => item.id !== order.id);
-  return {
-    ...old,
-    orders: [order, ...withoutDuplicate],
-    total: Math.max(old.total, withoutDuplicate.length + 1),
-  };
-}
-
-function isOrder(payload: unknown): payload is Order {
-  if (!payload || typeof payload !== "object") return false;
-  const order = payload as Partial<Order>;
-  return (
-    typeof order.id === "string" &&
-    Array.isArray(order.items) &&
-    typeof order.total === "number" &&
-    typeof order.status === "string" &&
-    typeof order.paymentMethod === "string" &&
-    typeof order.createdAt === "string"
   );
 }
